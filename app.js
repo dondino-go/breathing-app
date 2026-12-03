@@ -1,8 +1,6 @@
+import { BUILD } from './build.js';
 import { SQUARE, VIBES, cycleSeconds, sessionSeconds, cues, stateAt, clock } from './breath.js';
 
-// Shown on the idle screen so a tester can say which version they have.
-// Bump by hand until there is a git hook to write it.
-const BUILD = '2026-12-03 · 3 (preview)';
 
 const params = new URLSearchParams(location.search);
 const look = ['a', 'b', 'c'].includes(params.get('look')) ? params.get('look') : 'a';
@@ -117,7 +115,10 @@ function releaseScreen() {
 function goFullscreen() {
   const el = document.documentElement;
   if (document.fullscreenElement || !el.requestFullscreen) return;
-  el.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* refused: carry on */ });
+  // Older browsers return nothing rather than a promise; never let this stop a start.
+  try {
+    Promise.resolve(el.requestFullscreen({ navigationUI: 'hide' })).catch(() => {});
+  } catch { /* refused: carry on */ }
 }
 
 // ── Sound: a soft chord that swells with the breath ──────────────────────
@@ -228,11 +229,42 @@ function stopEarly() {
 // While a session runs a tap does nothing, because a chest, a duvet or a chin
 // will touch the screen. Stopping takes a deliberate press and hold, or
 // simply picking the phone up.
-$('stage').addEventListener('pointerdown', () => {
-  if (demo) return;
+//
+// Starting (and cancelling) happens when the finger lifts, not when it
+// lands: on a touch screen the browser counts only the lift as a user
+// gesture, and without one it refuses fullscreen, keeps the AudioContext
+// suspended and blocks vibrate(). On pointerdown all three failed silently on
+// the phone. Not `click` either: Android sends no click after a long press or
+// a finger that slid, and a drowsy tap is often both. A mouse is the other
+// way round (only the press counts), so it still acts on pointerdown.
+// The press-and-hold to stop is timed from the touch.
+let press = null; // { mode, done }: the latest press, and the mode it began in
+
+function act(p) {
+  if (p.done) return;
+  p.done = true;
+  // A press that changed the mode (a hold that stopped a session, or a
+  // session that began under the finger) must not also start or cancel one.
+  if (p.mode !== mode) return;
   if (mode === 'idle') arm();
   else if (mode === 'arming' || mode === 'done') reset();
-  else if (mode === 'running') holdTimer = setTimeout(stopEarly, HOLD_TO_STOP_MS);
+}
+
+$('stage').addEventListener('pointerdown', (e) => {
+  if (demo) return;
+  press = { mode, done: false };
+  if (mode === 'running') holdTimer = setTimeout(stopEarly, HOLD_TO_STOP_MS);
+  if (e.pointerType === 'mouse') act(press);
+});
+$('stage').addEventListener('pointerup', (e) => {
+  if (!demo && press && e.pointerType !== 'mouse') act(press);
+});
+// A click with no press before it (a screen reader's double-tap) acts too;
+// the click that follows an ordinary press is ignored, the press already acted.
+$('stage').addEventListener('click', () => {
+  if (demo) return;
+  if (press) { press = null; return; }
+  act({ mode, done: false });
 });
 for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
   $('stage').addEventListener(type, () => clearTimeout(holdTimer));
@@ -285,12 +317,18 @@ function wobble(seconds) {
 }
 
 // s is the breath state, or null at rest (no wobble, no movement).
-function blobAt(s, t) {
+// amp is how far the outline strays from round, in % of the radius.
+function blobAt(s) {
   const { w, speed } = s ? motionOf(s) : { w: 0, speed: 0 };
-  const amp = 4 + 9 * Math.abs(speed) + 12 * Math.abs(w);
+  return { size: 0.06 * w, amp: 4 + 9 * Math.abs(speed) + 12 * Math.abs(w) };
+}
+
+// The outline churns on the wall clock, not session time: session time
+// restarts at 0 on begin, which made the blob jump shape in one frame.
+function blobRadius(amp, seconds) {
   const r = [0, 1, 2, 3, 4, 5, 6, 7].map((i) =>
-    (50 + amp * Math.sin(t * (0.9 + 0.23 * i) + i * 1.7)).toFixed(1) + '%');
-  return { size: 0.06 * w, radius: `${r.slice(0, 4).join(' ')} / ${r.slice(4).join(' ')}` };
+    (50 + amp * Math.sin(seconds * (0.9 + 0.23 * i) + i * 1.7)).toFixed(1) + '%');
+  return `${r.slice(0, 4).join(' ')} / ${r.slice(4).join(' ')}`;
 }
 
 function motionOf(s) {
@@ -307,10 +345,34 @@ function motionOf(s) {
   return { w, speed };
 }
 
-function draw(level, cycleProgress, blob) {
+// Starting or stopping a session swaps what drives the shape (the breath or
+// the resting idle), and the two rarely agree in that frame: stopped mid-breath
+// the blob would snap from big and churning to small and round. So for a
+// moment after each swap, blend from where the shape was to the new driver.
+const SETTLE_MS = 500;
+let shown = { level: 0.2, size: 0, amp: 4 };
+let settleFrom = null;
+let settleAt = 0;
+let wasLive = null;
+
+function settle(live, target, now) {
+  if (wasLive !== null && live !== wasLive) {
+    settleFrom = shown;
+    settleAt = now;
+  }
+  wasLive = live;
+  const k = settleFrom ? Math.min(1, (now - settleAt) / SETTLE_MS) : 1;
+  if (k >= 1) settleFrom = null;
+  const e = 0.5 - 0.5 * Math.cos(Math.PI * k);
+  const mix = (key) => settleFrom ? settleFrom[key] + (target[key] - settleFrom[key]) * e : target[key];
+  shown = { level: mix('level'), size: mix('size'), amp: mix('amp') };
+  return shown;
+}
+
+function draw(cycleProgress, { level, size, amp }, now) {
   root.style.setProperty('--level', level.toFixed(4));
-  root.style.setProperty('--wobble', blob.size.toFixed(4));
-  root.style.setProperty('--blob', blob.radius);
+  root.style.setProperty('--wobble', size.toFixed(4));
+  root.style.setProperty('--blob', blobRadius(amp, now / 1000));
   if (look === 'b') {
     const along = cycleProgress * pathLength;
     const p = track.getPointAtLength(along);
@@ -324,7 +386,7 @@ function frame(now) {
   if (demo || mode === 'running') {
     const t = demo ? now / 1000 : (now - t0) / 1000;
     const s = stateAt(pattern, t);
-    draw(s.level, s.cycleProgress, blobAt(s, t));
+    draw(s.cycleProgress, settle(true, { level: s.level, ...blobAt(s) }, now), now);
     setText(labelEl, LABELS[s.kind]);
     // The demo loops forever, so its clock loops through one session.
     setText(timerEl, clock(total - (demo ? t % total : t)));
@@ -335,7 +397,7 @@ function frame(now) {
     }
   } else {
     // At rest the shape idles on a slow, shallow breath of its own.
-    draw(0.2 + 0.08 * Math.sin(now / 1500), 0, blobAt(null, now / 1000));
+    draw(0, settle(false, { level: 0.2 + 0.08 * Math.sin(now / 1500), ...blobAt(null) }, now), now);
     setText(timerEl, '');
     if (mode === 'idle') {
       setText(labelEl, `${pattern.name} · ${Math.round(total / 60)} min`);

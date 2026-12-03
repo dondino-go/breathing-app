@@ -107,8 +107,9 @@ last reviewed: <none yet>
 ## Commands
 
 ```sh
-<test command>        # all suites
-<serve command>       # run locally
+npm test                               # all suites (layout needs Playwright, else it skips)
+npm run serve                          # run locally on :8000, no caching
+git config core.hooksPath .githooks    # once per clone: writes the build stamp on commit
 ```
 
 ## Where things stand
@@ -118,4 +119,8 @@ last reviewed: <none yet>
 
 ## Things learnt the hard way
 
-- <Add as they happen: the symptom, the cause, and the rule that follows.>
+- Fullscreen, sound and the first buzz all failed silently on the phone:
+  they were started from a touch `pointerdown`, which Android does not count
+  as a user gesture (only the finger lifting does). Start anything that needs
+  a gesture from `click`. Playwright grants these regardless, so tests and
+  desktop can't catch it; only the phone can.

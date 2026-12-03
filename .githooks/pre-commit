@@ -1,0 +1,14 @@
+#!/bin/sh
+# Writes the build stamp shown on the app's idle screen, so a tester can say
+# which version they have. Turn on once per clone:
+#   git config core.hooksPath .githooks
+branch=$(git symbolic-ref --short -q HEAD || echo detached)
+# Quotes or backslashes in a branch name would break the JS string and with
+# it the whole app (app.js imports build.js), so they are dropped.
+branch=$(printf '%s' "$branch" | tr -d "'\"\\\\")
+stamp="$(date -u '+%Y-%m-%d %H:%M') UTC · $branch"
+cat > build.js <<JS
+// Written by .githooks/pre-commit on every commit; don't edit by hand.
+export const BUILD = '$stamp';
+JS
+git add build.js

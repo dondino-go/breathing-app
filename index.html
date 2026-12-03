@@ -11,6 +11,7 @@
     --milk: #efe9dd;
     --level: 0.2;          /* 0 = lungs empty, 1 = full; set every frame by app.js */
     --size: min(62vw, 38vh);
+    --footer-room: 5.5rem;
     /* The blob's wobble and outline, set every frame by app.js. */
     --wobble: 0;
     --blob: 50%;
@@ -37,7 +38,16 @@
     align-items: center;
     justify-content: center;
     gap: 1.6rem;
-    padding: env(safe-area-inset-top) 1.5rem env(safe-area-inset-bottom);
+    /* The bottom keeps clear of the footer (sound button and build stamp),
+       always, not only at idle, so nothing moves when a session begins.
+       Short screens put "tap to begin" under the button without it. */
+    padding: env(safe-area-inset-top) 1.5rem calc(env(safe-area-inset-bottom) + var(--footer-room));
+  }
+  /* Landscape and other very short screens: a smaller shape and tighter
+     rows, so the column still clears the footer. */
+  @media (max-height: 480px) {
+    :root { --size: min(62vw, 30vh); }
+    #stage { gap: 1rem; }
   }
   .visual { position: relative; width: var(--size); height: var(--size); }
   .visual > * { position: absolute; inset: 0; display: none; }
