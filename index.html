@@ -9,6 +9,7 @@
   :root {
     --bg: #2e2d2f;
     --milk: #efe9dd;
+    --milk-rgb: 239 233 221; /* --milk again, for the see-through rings and borders */
     --level: 0.2;          /* 0 = lungs empty, 1 = full; set every frame by app.js */
     --size: min(62vw, 38vh);
     --footer-room: 5.5rem;
@@ -68,29 +69,37 @@
   body:not(.idle) footer { opacity: 0; pointer-events: none; }
   #sound {
     font: inherit; font-size: 1.05rem; color: var(--milk);
-    background: none; border: 1px solid rgb(239 233 221 / 0.25);
+    background: none; border: 1px solid rgb(var(--milk-rgb) / 0.25);
     border-radius: 999px; padding: 0.7rem 1.5rem; opacity: 0.85;
   }
   #build { font-size: 0.8rem; opacity: 0.4; }
   body.demo footer { display: none; }
 
+  /* ── Colour candidates, ?palette=<name> (names in palettes.js) ──
+     Feedback: "not sure about the colours, maybe moss green". */
+  .palette-charcoal { --bg: #2e2d2f; --milk: #efe9dd; --milk-rgb: 239 233 221; }
+  .palette-moss     { --bg: #2c3627; --milk: #e3e8cc; --milk-rgb: 227 232 204; }
+  .palette-forest   { --bg: #1b2520; --milk: #cfdcc4; --milk-rgb: 207 220 196; }
+  .palette-olive    { --bg: #404b31; --milk: #f2eedb; --milk-rgb: 242 238 219; }
+  .palette-sage     { --bg: #d3dcc3; --milk: #1f2a1b; --milk-rgb: 31 42 27; }
+
   /* ── Look A, "milk": a flat soft disc inside a faint ring marking a full breath ── */
   .look-a .orb, .look-a .guide { display: block; border-radius: 50%; }
-  .look-a .guide { border: 1px solid rgb(239 233 221 / 0.16); }
+  .look-a .guide { border: 1px solid rgb(var(--milk-rgb) / 0.16); }
   .look-a .orb {
     --s: calc(0.42 + 0.56 * var(--level) + var(--wobble));
     background: var(--milk);
     border-radius: var(--blob);
     opacity: calc(0.78 + 0.2 * var(--level));
     transform: scale(var(--s));
-    box-shadow: 0 0 40px rgb(239 233 221 / 0.12);
+    box-shadow: 0 0 40px rgb(var(--milk-rgb) / 0.12);
   }
 
   /* ── Look B, "square": a dot walks the four sides of the square breath ── */
   .look-b .square { display: block; overflow: visible; }
-  .look-b .track { fill: var(--milk); fill-opacity: calc(0.02 + 0.1 * var(--level)); stroke: rgb(239 233 221 / 0.2); stroke-width: 1; }
+  .look-b .track { fill: var(--milk); fill-opacity: calc(0.02 + 0.1 * var(--level)); stroke: rgb(var(--milk-rgb) / 0.2); stroke-width: 1; }
   .look-b .trail { fill: none; stroke: var(--milk); stroke-width: 2; stroke-linecap: round; opacity: 0.85; }
-  .look-b .dot   { fill: var(--milk); filter: drop-shadow(0 0 6px rgb(239 233 221 / 0.7)); }
+  .look-b .dot   { fill: var(--milk); filter: drop-shadow(0 0 6px rgb(var(--milk-rgb) / 0.7)); }
 
   /* ── Look C, "glow": no edges, a warm light that swells like a lamp ── */
   .look-c { --bg: #312d2b; --milk: #f6ecd9; }

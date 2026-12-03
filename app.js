@@ -1,4 +1,6 @@
 import { BUILD } from './build.js';
+import { SOUNDS, DEFAULT_SOUND, startSound } from './sound.js';
+import { PALETTES } from './palettes.js';
 import { SQUARE, VIBES, cycleSeconds, sessionSeconds, cues, stateAt, clock } from './breath.js';
 
 
@@ -6,6 +8,13 @@ const params = new URLSearchParams(location.search);
 const look = ['a', 'b', 'c'].includes(params.get('look')) ? params.get('look') : 'a';
 // ?demo runs the animation on a loop with no input, for the side-by-side page.
 const demo = params.has('demo');
+// Candidates still being picked between: sounds.html and colours.html.
+const SOUND = SOUNDS[Object.hasOwn(SOUNDS, params.get('sound')) ? params.get('sound') : DEFAULT_SOUND];
+const palette = PALETTES.includes(params.get('palette')) ? params.get('palette') : PALETTES[0];
+document.body.classList.add('palette-' + palette);
+// The browser's own bars (shown until fullscreen) take the background colour.
+document.querySelector('meta[name="theme-color"]').content =
+  getComputedStyle(document.body).getPropertyValue('--bg').trim();
 document.body.classList.add('look-' + look);
 if (demo) document.body.classList.add('demo');
 
@@ -121,7 +130,7 @@ function goFullscreen() {
   } catch { /* refused: carry on */ }
 }
 
-// ── Sound: a soft chord that swells with the breath ──────────────────────
+// ── Sound: swells with the breath (recipes in sound.js) ──────────────────
 let soundOn = localStorage.getItem('sound') === 'on';
 let audio = null;
 let lastAudioAt = 0;
@@ -133,38 +142,20 @@ function showSound() {
 function startAudio() {
   if (!soundOn || audio) return;
   const ctx = new AudioContext();
-  const out = ctx.createGain();
-  out.gain.value = 0;
-  const lowpass = ctx.createBiquadFilter();
-  lowpass.type = 'lowpass';
-  lowpass.frequency.value = 400;
-  // A3, E4, A4. Nothing lower: a phone speaker cannot reproduce bass, so a
-  // deep drone would come out as silence or rattle.
-  [[220, 0.5], [330, 0.3], [440.8, 0.2]].forEach(([freq, gain]) => {
-    const osc = ctx.createOscillator();
-    osc.frequency.value = freq;
-    const g = ctx.createGain();
-    g.gain.value = gain;
-    osc.connect(g).connect(lowpass);
-    osc.start();
-  });
-  lowpass.connect(out).connect(ctx.destination);
-  audio = { ctx, out, lowpass };
+  audio = { ctx, sound: startSound(ctx, SOUND) };
 }
 
 function setAudio(level, now) {
   if (!audio || now - lastAudioAt < 100) return;
   lastAudioAt = now;
-  const t = audio.ctx.currentTime;
-  audio.out.gain.setTargetAtTime(0.015 + 0.12 * level, t, 0.25);
-  audio.lowpass.frequency.setTargetAtTime(400 + 900 * level, t, 0.25);
+  audio.sound.set(level);
 }
 
 function stopAudio() {
   if (!audio) return;
-  const { ctx, out } = audio;
+  const { ctx, sound } = audio;
   audio = null;
-  out.gain.setTargetAtTime(0, ctx.currentTime, 0.6);
+  sound.fadeOut();
   setTimeout(() => ctx.close(), 3000);
 }
 

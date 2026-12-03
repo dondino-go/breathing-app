@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breathe: sound options</title>
+<style>
+  body { margin: 0; background: #2e2d2f; color: #efe9dd; font-family: ui-rounded, system-ui, sans-serif; font-size: 1.05rem; }
+  main { max-width: 34rem; margin: 0 auto; padding: 1rem 1rem 6rem; }
+  h1 { font-size: 1.3rem; font-weight: 400; margin: 0.5rem 0; }
+  p.lead { opacity: 0.75; margin: 0 0 1rem; line-height: 1.4; }
+  section { border: 1px solid rgb(239 233 221 / 0.2); border-radius: 16px; padding: 0.9rem; margin-bottom: 1rem; }
+  h2 { font-size: 1.15rem; font-weight: 400; margin: 0 0 0.7rem; }
+  h2 small { opacity: 0.6; font-size: 0.9rem; margin-left: 0.4rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .breath { opacity: 0.7; min-width: 6rem; }
+  button, a.btn {
+    font: inherit; color: inherit; background: rgb(239 233 221 / 0.08);
+    border: 1px solid rgb(239 233 221 / 0.25); border-radius: 999px;
+    padding: 0.65rem 1.1rem; text-decoration: none; touch-action: manipulation;
+  }
+  button.playing { background: #efe9dd; color: #2e2d2f; }
+  #stop { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); padding: 0.8rem 2rem; background: #2e2d2f; }
+</style>
+</head>
+<body>
+  <!-- Not part of the app: the sound candidates, to hear and pick from. -->
+  <main>
+    <h1>Sound options</h1>
+    <p class="lead">Turn the phone's media volume up. Each plays one 16-second
+      square breath, swelling as you breathe in.
+      If none of them makes a sound, the phone is muting it, not the app.
+      “full session” opens the app with that sound: switch “sound” on there first.</p>
+    <div id="sets"></div>
+  </main>
+  <button id="stop" type="button">stop</button>
+  <script type="module">
+    import { SOUNDS, startSound } from './sound.js';
+    import { SQUARE, cycleSeconds, stateAt } from './breath.js';
+
+    const LABELS = { in: 'breathe in', out: 'breathe out', hold: 'hold' };
+    let ctx = null;
+    let run = null; // { sound, raf, button, label }
+
+    function stop() {
+      if (!run) return;
+      cancelAnimationFrame(run.raf);
+      run.sound.fadeOut();
+      run.button.classList.remove('playing');
+      run.label.textContent = '';
+      run = null;
+    }
+
+    function play(recipe, button, label) {
+      stop();
+      // One context for the page, made inside the first tap so it may play.
+      ctx ??= new AudioContext();
+      ctx.resume();
+      const sound = startSound(ctx, recipe);
+      const t0 = performance.now();
+      run = { sound, button, label, raf: 0 };
+      button.classList.add('playing');
+      const tick = (now) => {
+        const t = (now - t0) / 1000;
+        if (t >= cycleSeconds(SQUARE)) return stop();
+        const s = stateAt(SQUARE, t);
+        sound.set(s.level);
+        label.textContent = LABELS[s.kind];
+        run.raf = requestAnimationFrame(tick);
+      };
+      run.raf = requestAnimationFrame(tick);
+    }
+
+    const sets = document.getElementById('sets');
+    for (const [name, recipe] of Object.entries(SOUNDS)) {
+      const sec = document.createElement('section');
+      sec.innerHTML = `<h2>${name}<small>${recipe.note}</small></h2>
+        <div class="row"><button type="button">one breath</button><span class="breath"></span>
+        <a class="btn" href="index.html?sound=${name}">full session →</a></div>`;
+      const button = sec.querySelector('button');
+      button.addEventListener('click', () => play(recipe, button, sec.querySelector('.breath')));
+      sets.append(sec);
+    }
+    document.getElementById('stop').addEventListener('click', stop);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  </script>
+</body>
+</html>
