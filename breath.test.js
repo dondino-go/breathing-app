@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SQUARE, cycleSeconds, sessionSeconds, cues, stateAt, swell, join, VIBE_SETS, DEFAULT_VIBES, clock } from './breath.js';
+import { SQUARE, cycleSeconds, sessionSeconds, cues, stateAt, VIBES, clock } from './breath.js';
 
 const cycle = cycleSeconds(SQUARE);
 
@@ -47,46 +47,31 @@ test('level fills on the in-breath, stays through the hold, empties, stays', () 
 const CHROME_MAX_ENTRIES = 99;
 const CHROME_MAX_MS = 10000;
 const sum = (p) => p.reduce((a, b) => a + b, 0);
-const ons = (p) => p.filter((_, i) => i % 2 === 0);
 
-test('swell ramps the on-time and lasts as long as asked', () => {
-  const up = swell(500, 0.25, 1);
-  assert.equal(up.length % 2, 1, 'ends on a pulse, not a silence');
-  assert.ok(up.every((ms) => Number.isInteger(ms) && ms > 0));
-  const on = ons(up);
-  for (let i = 1; i < on.length; i++) assert.ok(on[i] >= on[i - 1], 'never weakens on the way up');
-  // Within one window of the asked length (the trailing silence is dropped).
-  assert.ok(Math.abs(sum(up) - 500) <= 40, `lasts ${sum(up)} ms`);
-  const down = swell(900, 1, 0.2);
-  // The fade-out is the case that would end on a silence (the ramp-up ends
-  // fully on, so checking only `up` above would pass with the bug back).
-  assert.equal(down.length % 2, 1, 'fade-out ends on a pulse, not a silence');
-  const offs = down.filter((_, i) => i % 2 === 1);
-  for (let i = 1; i < offs.length; i++) assert.ok(offs[i] >= offs[i - 1], 'gaps widen on the way down');
+test('every vibration cue is a pattern Chrome will play in full', () => {
+  for (const cue of ['in', 'out', 'hold', 'tick', 'end']) {
+    const p = VIBES[cue];
+    assert.ok(p.length > 0 && p.length <= CHROME_MAX_ENTRIES, cue);
+    assert.ok(p.every((ms) => Number.isInteger(ms) && ms > 0 && ms <= CHROME_MAX_MS), cue);
+    assert.equal(p.length % 2, 1, `${cue} ends on a silence, which is never felt`);
+  }
+  // Eyes closed, in and out must be told apart by length.
+  assert.notEqual(sum(VIBES.in), sum(VIBES.out));
 });
 
-test('join keeps on/off alternating, merging where two ons meet', () => {
-  assert.deepEqual(join([100], [200]), [300]);
-  assert.deepEqual(join([100, 50], [200]), [100, 50, 200]);
-  assert.deepEqual(join([100], [0, 50], [200]), [100, 50, 200]);
-});
-
-test('every vibration set is a pattern Chrome will play in full', () => {
-  assert.ok(VIBE_SETS[DEFAULT_VIBES]);
-  for (const [name, set] of Object.entries(VIBE_SETS)) {
-    for (const cue of ['in', 'out', 'hold', 'tick', 'end']) {
-      const p = set[cue];
-      assert.ok(Array.isArray(p), `${name}.${cue}`);
-      assert.ok(p.length <= CHROME_MAX_ENTRIES, `${name}.${cue} has ${p.length} entries`);
-      assert.ok(p.every((ms) => Number.isInteger(ms) && ms > 0 && ms <= CHROME_MAX_MS), `${name}.${cue}`);
-      // Only the tick may be absent; every phase change must be felt.
-      if (cue !== 'tick') assert.ok(p.length > 0, `${name}.${cue} is empty`);
-      // A trailing silence is never felt; one here means a pattern builder
-      // (swell, join) has gone wrong.
-      if (p.length) assert.equal(p.length % 2, 1, `${name}.${cue} ends on a silence`);
-    }
-    // Eyes closed, in and out must be told apart by length.
-    assert.notEqual(sum(set.in), sum(set.out), `${name}: in and out feel the same length`);
+test('each cue finishes before the next one would cut it off', () => {
+  // A new vibrate() call replaces whatever is still playing, so a cue longer
+  // than the gap to the next cue loses its tail. The gaps come from the real
+  // timeline, not a restated "1 second".
+  // Weak at the margin: pump() in app.js fires cues up to 8 ms early, which
+  // this does not know about, so a cue within 8 ms of the gap passes here and
+  // still gets clipped on the phone.
+  const list = cues(SQUARE, cycleSeconds(SQUARE) * 2);
+  for (let i = 0; i < list.length - 1; i++) {
+    const c = list[i];
+    const pattern = c.type === 'switch' ? VIBES[c.kind] : VIBES.tick;
+    const gapMs = (list[i + 1].t - c.t) * 1000;
+    assert.ok(sum(pattern) < gapMs, `${c.type} ${c.kind ?? ''} at ${c.t}s lasts ${sum(pattern)} ms, next cue in ${gapMs}`);
   }
 });
 

@@ -11,10 +11,8 @@
     --milk: #efe9dd;
     --level: 0.2;          /* 0 = lungs empty, 1 = full; set every frame by app.js */
     --size: min(62vw, 38vh);
-    /* Squish candidates, set every frame by app.js (neutral by default). */
-    --squish-size: 0;
-    --sx: 1;
-    --sy: 1;
+    /* The blob's wobble and outline, set every frame by app.js. */
+    --wobble: 0;
     --blob: 50%;
   }
   * { box-sizing: border-box; margin: 0; }
@@ -70,11 +68,11 @@
   .look-a .orb, .look-a .guide { display: block; border-radius: 50%; }
   .look-a .guide { border: 1px solid rgb(239 233 221 / 0.16); }
   .look-a .orb {
-    --s: calc(0.42 + 0.56 * var(--level) + var(--squish-size));
+    --s: calc(0.42 + 0.56 * var(--level) + var(--wobble));
     background: var(--milk);
     border-radius: var(--blob);
     opacity: calc(0.78 + 0.2 * var(--level));
-    transform: scale(calc(var(--s) * var(--sx)), calc(var(--s) * var(--sy)));
+    transform: scale(var(--s));
     box-shadow: 0 0 40px rgb(239 233 221 / 0.12);
   }
 
@@ -90,10 +88,10 @@
     display: block;
     background: radial-gradient(circle, #fbf3e2 0%, rgb(247 224 190 / 0.6) 38%, rgb(240 200 160 / 0.14) 62%, transparent 74%);
     filter: blur(5px);
-    --s: calc(0.5 + 0.75 * var(--level) + var(--squish-size));
+    --s: calc(0.5 + 0.75 * var(--level) + var(--wobble));
     border-radius: var(--blob);
     opacity: calc(0.5 + 0.5 * var(--level));
-    transform: scale(calc(var(--s) * var(--sx)), calc(var(--s) * var(--sy)));
+    transform: scale(var(--s));
   }
 </style>
 </head>
