@@ -122,5 +122,7 @@ git config core.hooksPath .githooks    # once per clone: writes the build stamp 
 - Fullscreen, sound and the first buzz all failed silently on the phone:
   they were started from a touch `pointerdown`, which Android does not count
   as a user gesture (only the finger lifting does). Start anything that needs
-  a gesture from `click`. Playwright grants these regardless, so tests and
-  desktop can't catch it; only the phone can.
+  a gesture from a touch `pointerup` (and a mouse `pointerdown`, the reverse).
+  Not `click`: Android sends none after a long press or a sliding finger.
+  Playwright grants these regardless, so tests and desktop can't catch it;
+  only the phone can.
