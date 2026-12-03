@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2e2d2f">
+<title>Breathe</title>
+<style>
+  :root {
+    --bg: #2e2d2f;
+    --milk: #efe9dd;
+    --level: 0.2;          /* 0 = lungs empty, 1 = full; set every frame by app.js */
+    --size: min(62vw, 38vh);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--milk);
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+    font-weight: 300;
+    letter-spacing: 0.06em;
+    overflow: hidden;
+    /* The phone lies on a chest: nothing here should scroll, select or zoom. */
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #stage {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2.2rem;
+    padding: env(safe-area-inset-top) 1.5rem env(safe-area-inset-bottom);
+  }
+  .visual { position: relative; width: var(--size); height: var(--size); }
+  .visual > * { position: absolute; inset: 0; display: none; }
+
+  #label { font-size: 1.15rem; min-height: 1.5em; text-align: center; }
+  #hint  { font-size: 0.85rem; min-height: 1.4em; opacity: 0.5; text-align: center; transition: opacity 1.2s; }
+  #hint:empty { opacity: 0; }
+
+  footer {
+    position: fixed; left: 0; right: 0;
+    bottom: calc(env(safe-area-inset-bottom) + 1.2rem);
+    display: flex; flex-direction: column; align-items: center; gap: 0.6rem;
+    transition: opacity 1.2s;
+  }
+  body:not(.idle) footer { opacity: 0; pointer-events: none; }
+  #sound {
+    font: inherit; font-size: 0.85rem; color: var(--milk);
+    background: none; border: 1px solid rgb(239 233 221 / 0.25);
+    border-radius: 999px; padding: 0.55rem 1.3rem; opacity: 0.75;
+  }
+  #build { font-size: 0.65rem; opacity: 0.3; }
+  body.demo footer { display: none; }
+
+  /* ── Look A, "milk": a flat soft disc inside a faint ring marking a full breath ── */
+  .look-a .orb, .look-a .guide { display: block; border-radius: 50%; }
+  .look-a .guide { border: 1px solid rgb(239 233 221 / 0.16); }
+  .look-a .orb {
+    background: var(--milk);
+    opacity: calc(0.78 + 0.2 * var(--level));
+    transform: scale(calc(0.42 + 0.56 * var(--level)));
+    box-shadow: 0 0 40px rgb(239 233 221 / 0.12);
+  }
+
+  /* ── Look B, "square": a dot walks the four sides of the square breath ── */
+  .look-b .square { display: block; overflow: visible; }
+  .look-b .track { fill: var(--milk); fill-opacity: calc(0.02 + 0.1 * var(--level)); stroke: rgb(239 233 221 / 0.2); stroke-width: 1; }
+  .look-b .trail { fill: none; stroke: var(--milk); stroke-width: 2; stroke-linecap: round; opacity: 0.85; }
+  .look-b .dot   { fill: var(--milk); filter: drop-shadow(0 0 6px rgb(239 233 221 / 0.7)); }
+
+  /* ── Look C, "glow": no edges, a warm light that swells like a lamp ── */
+  .look-c { --bg: #312d2b; --milk: #f6ecd9; }
+  .look-c .orb {
+    display: block; border-radius: 50%;
+    background: radial-gradient(circle, #fbf3e2 0%, rgb(247 224 190 / 0.6) 38%, rgb(240 200 160 / 0.14) 62%, transparent 74%);
+    filter: blur(5px);
+    opacity: calc(0.5 + 0.5 * var(--level));
+    transform: scale(calc(0.5 + 0.75 * var(--level)));
+  }
+</style>
+</head>
+<body class="idle">
+  <main id="stage">
+    <div class="visual">
+      <div class="guide"></div>
+      <div class="orb"></div>
+      <svg class="square" viewBox="0 0 200 200" aria-hidden="true">
+        <path class="track"></path>
+        <path class="trail"></path>
+        <circle class="dot" r="6"></circle>
+      </svg>
+    </div>
+    <p id="label"></p>
+    <p id="hint"></p>
+  </main>
+  <footer>
+    <button id="sound" type="button"></button>
+    <span id="build"></span>
+  </footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

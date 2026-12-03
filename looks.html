@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breathe: looks side by side</title>
+<style>
+  body { margin: 0; background: #1c1b1c; color: #efe9dd; font-family: ui-rounded, system-ui, sans-serif; font-weight: 300; }
+  main { display: flex; gap: 2rem; justify-content: center; flex-wrap: wrap; padding: 2rem 1rem; }
+  figure { margin: 0; text-align: center; }
+  iframe { width: 270px; height: 560px; border: 0; border-radius: 28px; outline: 1px solid #444; }
+  figcaption { margin-top: 0.8rem; font-size: 0.9rem; letter-spacing: 0.05em; opacity: 0.8; }
+</style>
+</head>
+<body>
+  <!-- Not part of the app: the three candidate looks running the same breath, to pick from. -->
+  <main>
+    <figure><iframe src="index.html?look=a&demo"></iframe><figcaption>A · milk</figcaption></figure>
+    <figure><iframe src="index.html?look=b&demo"></iframe><figcaption>B · square</figcaption></figure>
+    <figure><iframe src="index.html?look=c&demo"></iframe><figcaption>C · glow</figcaption></figure>
+  </main>
+</body>
+</html>
