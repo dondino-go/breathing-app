@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breathe: vibration options</title>
+<style>
+  body { margin: 0; background: #2e2d2f; color: #efe9dd; font-family: ui-rounded, system-ui, sans-serif; font-size: 1.05rem; }
+  main { max-width: 34rem; margin: 0 auto; padding: 1rem 1rem 6rem; }
+  h1 { font-size: 1.3rem; font-weight: 400; margin: 0.5rem 0; }
+  p.lead { opacity: 0.75; margin: 0 0 1rem; line-height: 1.4; }
+  section { border: 1px solid rgb(239 233 221 / 0.2); border-radius: 16px; padding: 0.9rem; margin-bottom: 1rem; }
+  h2 { font-size: 1.15rem; font-weight: 400; margin: 0 0 0.7rem; }
+  h2 small { opacity: 0.6; font-size: 0.9rem; margin-left: 0.4rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  button, a.btn {
+    font: inherit; color: inherit; background: rgb(239 233 221 / 0.08);
+    border: 1px solid rgb(239 233 221 / 0.25); border-radius: 999px;
+    padding: 0.65rem 1.1rem; text-decoration: none; touch-action: manipulation;
+  }
+  button.cycle { background: rgb(239 233 221 / 0.18); }
+  button.playing { background: #efe9dd; color: #2e2d2f; }
+  #stop { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); padding: 0.8rem 2rem; background: #2e2d2f; }
+  #none { display: none; color: #f0b6a0; }
+</style>
+</head>
+<body>
+  <!-- Not part of the app: the candidate vibration sets, to feel and pick from. -->
+  <main>
+    <h1>Vibration options</h1>
+    <p class="lead">Rest the phone on your chest and play each set's breath, eyes closed.
+      “one breath” plays a whole 16-second square breath with every cue.
+      “full session” opens the app using that set.</p>
+    <p id="none">This browser can't vibrate (try Chrome on Android).</p>
+    <div id="sets"></div>
+  </main>
+  <button id="stop" type="button">stop</button>
+  <script type="module">
+    import { VIBE_SETS, SQUARE, cycleSeconds, cues } from './breath.js';
+
+    if (!navigator.vibrate) document.getElementById('none').style.display = 'block';
+    let timers = [];
+    let playing = null;
+    function stop() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      navigator.vibrate?.(0);
+      playing?.classList.remove('playing');
+      playing = null;
+    }
+    // Same rule as the app: an empty pattern is "no cue", not a cancel.
+    const buzz = (p) => { if (p.length) navigator.vibrate?.(p); };
+
+    const oneBreath = cues(SQUARE, cycleSeconds(SQUARE)).filter((c) => c.type !== 'end');
+    const sets = document.getElementById('sets');
+    for (const [name, set] of Object.entries(VIBE_SETS)) {
+      const sec = document.createElement('section');
+      sec.innerHTML = `<h2>${name}<small>${set.note}</small></h2><div class="row"></div>`;
+      const row = sec.querySelector('.row');
+      const add = (label, fn, cls = '') => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label; b.className = cls;
+        b.addEventListener('click', () => { stop(); fn(b); });
+        row.append(b);
+      };
+      add('one breath', (b) => {
+        playing = b; b.classList.add('playing');
+        for (const c of oneBreath) {
+          timers.push(setTimeout(() => buzz(c.type === 'switch' ? set[c.kind] : set.tick), c.t * 1000));
+        }
+        timers.push(setTimeout(stop, cycleSeconds(SQUARE) * 1000));
+      }, 'cycle');
+      for (const cue of ['in', 'out', 'hold', 'tick', 'end']) {
+        if (set[cue].length) add(cue, () => buzz(set[cue]));
+      }
+      const a = document.createElement('a');
+      a.className = 'btn'; a.href = `index.html?vibes=${name}`; a.textContent = 'full session →';
+      row.append(a);
+      sets.append(sec);
+    }
+    document.getElementById('stop').addEventListener('click', stop);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  </script>
+</body>
+</html>

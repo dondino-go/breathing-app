@@ -11,6 +11,11 @@
     --milk: #efe9dd;
     --level: 0.2;          /* 0 = lungs empty, 1 = full; set every frame by app.js */
     --size: min(62vw, 38vh);
+    /* Squish candidates, set every frame by app.js (neutral by default). */
+    --squish-size: 0;
+    --sx: 1;
+    --sy: 1;
+    --blob: 50%;
   }
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
@@ -18,8 +23,8 @@
     background: var(--bg);
     color: var(--milk);
     font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
-    font-weight: 300;
-    letter-spacing: 0.06em;
+    font-weight: 400; /* 300 was too thin to read on the phone */
+    letter-spacing: 0.04em;
     overflow: hidden;
     /* The phone lies on a chest: nothing here should scroll, select or zoom. */
     touch-action: none;
@@ -33,14 +38,17 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2.2rem;
+    gap: 1.6rem;
     padding: env(safe-area-inset-top) 1.5rem env(safe-area-inset-bottom);
   }
   .visual { position: relative; width: var(--size); height: var(--size); }
   .visual > * { position: absolute; inset: 0; display: none; }
 
-  #label { font-size: 1.15rem; min-height: 1.5em; text-align: center; }
-  #hint  { font-size: 0.85rem; min-height: 1.4em; opacity: 0.5; text-align: center; transition: opacity 1.2s; }
+  /* Sizes from the first phone test: "the font is too small and hard to read".
+     The labels must be readable at arm's length and from the corner of an eye. */
+  #label { font-size: 1.75rem; min-height: 1.4em; text-align: center; }
+  #timer { font-size: 1.35rem; min-height: 1.4em; opacity: 0.7; font-variant-numeric: tabular-nums; }
+  #hint  { font-size: 1.1rem; min-height: 1.4em; opacity: 0.7; text-align: center; transition: opacity 1.2s; }
   #hint:empty { opacity: 0; }
 
   footer {
@@ -51,20 +59,22 @@
   }
   body:not(.idle) footer { opacity: 0; pointer-events: none; }
   #sound {
-    font: inherit; font-size: 0.85rem; color: var(--milk);
+    font: inherit; font-size: 1.05rem; color: var(--milk);
     background: none; border: 1px solid rgb(239 233 221 / 0.25);
-    border-radius: 999px; padding: 0.55rem 1.3rem; opacity: 0.75;
+    border-radius: 999px; padding: 0.7rem 1.5rem; opacity: 0.85;
   }
-  #build { font-size: 0.65rem; opacity: 0.3; }
+  #build { font-size: 0.8rem; opacity: 0.4; }
   body.demo footer { display: none; }
 
   /* ── Look A, "milk": a flat soft disc inside a faint ring marking a full breath ── */
   .look-a .orb, .look-a .guide { display: block; border-radius: 50%; }
   .look-a .guide { border: 1px solid rgb(239 233 221 / 0.16); }
   .look-a .orb {
+    --s: calc(0.42 + 0.56 * var(--level) + var(--squish-size));
     background: var(--milk);
+    border-radius: var(--blob);
     opacity: calc(0.78 + 0.2 * var(--level));
-    transform: scale(calc(0.42 + 0.56 * var(--level)));
+    transform: scale(calc(var(--s) * var(--sx)), calc(var(--s) * var(--sy)));
     box-shadow: 0 0 40px rgb(239 233 221 / 0.12);
   }
 
@@ -77,11 +87,13 @@
   /* ── Look C, "glow": no edges, a warm light that swells like a lamp ── */
   .look-c { --bg: #312d2b; --milk: #f6ecd9; }
   .look-c .orb {
-    display: block; border-radius: 50%;
+    display: block;
     background: radial-gradient(circle, #fbf3e2 0%, rgb(247 224 190 / 0.6) 38%, rgb(240 200 160 / 0.14) 62%, transparent 74%);
     filter: blur(5px);
+    --s: calc(0.5 + 0.75 * var(--level) + var(--squish-size));
+    border-radius: var(--blob);
     opacity: calc(0.5 + 0.5 * var(--level));
-    transform: scale(calc(0.5 + 0.75 * var(--level)));
+    transform: scale(calc(var(--s) * var(--sx)), calc(var(--s) * var(--sy)));
   }
 </style>
 </head>
@@ -97,6 +109,7 @@
       </svg>
     </div>
     <p id="label"></p>
+    <p id="timer"></p>
     <p id="hint"></p>
   </main>
   <footer>

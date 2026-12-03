@@ -1,13 +1,17 @@
-import { SQUARE, VIBES, cycleSeconds, sessionSeconds, cues, stateAt } from './breath.js';
+import { SQUARE, VIBE_SETS, DEFAULT_VIBES, cycleSeconds, sessionSeconds, cues, stateAt, clock } from './breath.js';
 
 // Shown on the idle screen so a tester can say which version they have.
 // Bump by hand until there is a git hook to write it.
-const BUILD = '2026-12-03 · 1';
+const BUILD = '2026-12-03 · 2 (preview)';
 
 const params = new URLSearchParams(location.search);
 const look = ['a', 'b', 'c'].includes(params.get('look')) ? params.get('look') : 'a';
 // ?demo runs the animation on a loop with no input, for the side-by-side page.
 const demo = params.has('demo');
+// Candidates still being chosen between; see vibes.html and squish.html.
+const VIBES = VIBE_SETS[params.get('vibes')] ?? VIBE_SETS[DEFAULT_VIBES];
+const SQUISHES = ['none', 'spring', 'jelly', 'blob'];
+const squish = SQUISHES.includes(params.get('squish')) ? params.get('squish') : 'none';
 document.body.classList.add('look-' + look);
 if (demo) document.body.classList.add('demo');
 
@@ -33,6 +37,7 @@ const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
 const labelEl = $('label');
 const hintEl = $('hint');
+const timerEl = $('timer');
 const soundBtn = $('sound');
 $('build').textContent = 'build ' + BUILD;
 
@@ -59,9 +64,15 @@ function vibrate(pattern) {
   if (navigator.vibrate) navigator.vibrate(pattern);
 }
 
+// An empty pattern means "no cue here" (the tickless set). It must not reach
+// vibrate(): vibrate([]) cancels whatever is still buzzing.
+function cueVibrate(pattern) {
+  if (pattern.length) vibrate(pattern);
+}
+
 function fire(cue) {
-  if (cue.type === 'switch') vibrate(VIBES[cue.kind]);
-  else if (cue.type === 'tick') vibrate(VIBES.tick);
+  if (cue.type === 'switch') cueVibrate(VIBES[cue.kind]);
+  else if (cue.type === 'tick') cueVibrate(VIBES.tick);
   else finish();
 }
 
@@ -108,6 +119,14 @@ async function holdScreen() {
 function releaseScreen() {
   wakeLock?.release().catch(() => {});
   wakeLock = null;
+}
+
+// ── Fullscreen: no browser bars over a phone lying on a chest ────────────
+// Only allowed from inside a tap, so it happens on the tap that begins.
+function goFullscreen() {
+  const el = document.documentElement;
+  if (document.fullscreenElement || !el.requestFullscreen) return;
+  el.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* refused: carry on */ });
 }
 
 // ── Sound: a soft chord that swells with the breath ──────────────────────
@@ -159,12 +178,13 @@ function stopAudio() {
 
 // ── Session flow ─────────────────────────────────────────────────────────
 function arm() {
+  goFullscreen();
   setMode('arming');
   armAt = performance.now();
   motion.lastJoltAt = armAt;
   holdScreen();
   startAudio(); // must be created inside the tap; it stays silent until the session runs
-  vibrate(VIBES.tick);
+  vibrate([35]); // "heard the tap"; not VIBES.tick, which may be empty
   armTimer = setInterval(() => {
     const now = performance.now();
     if (!motion.seen) {
@@ -262,8 +282,59 @@ track.setAttribute('d', d);
 trail.setAttribute('d', d);
 const pathLength = track.getTotalLength();
 
-function draw(level, cycleProgress) {
+// ── Squish candidates (look A and C) ─────────────────────────────────────
+// Feedback: "the animation should be more squishy". Each candidate adds to
+// the plain eased size; none changes when a phase starts or ends.
+const WOBBLE_HZ = 1.6;   // how fast the jelly shakes after a stop
+const WOBBLE_DECAY = 0.7; // seconds for the shake to die to a third
+function wobble(seconds) {
+  return Math.exp(-seconds / WOBBLE_DECAY) * Math.sin(2 * Math.PI * WOBBLE_HZ * seconds);
+}
+
+// Returns { size, sx, sy, radius } on top of the level: size is added to the
+// scale, sx/sy multiply it, radius is a border-radius string or ''.
+// s is the breath state, or null at rest (no wobble, no movement).
+function squishAt(s, t) {
+  const { w, speed } = s ? motionOf(s) : { w: 0, speed: 0 };
+  if (squish === 'spring') return { size: 0.09 * w, sx: 1, sy: 1, radius: '' };
+  if (squish === 'jelly') {
+    // Squash and stretch: inflating bulges sideways, deflating goes tall,
+    // and a stop leaves it wobbling between the two.
+    const j = 0.07 * speed + 0.16 * w;
+    return { size: 0.04 * w, sx: 1 + j, sy: 1 - j, radius: '' };
+  }
+  if (squish === 'blob') {
+    // A soft, uneven outline that churns more while the breath moves.
+    const amp = 4 + 9 * Math.abs(speed) + 12 * Math.abs(w);
+    const r = [0, 1, 2, 3, 4, 5, 6, 7].map((i) =>
+      (50 + amp * Math.sin(t * (0.9 + 0.23 * i) + i * 1.7)).toFixed(1) + '%');
+    return { size: 0.06 * w, sx: 1, sy: 1, radius: `${r.slice(0, 4).join(' ')} / ${r.slice(4).join(' ')}` };
+  }
+  return { size: 0, sx: 1, sy: 1, radius: '' };
+}
+
+function motionOf(s) {
+  const phase = pattern.phases[s.phaseIndex];
+  const since = s.progress * phase.seconds;
+  const prev = pattern.phases[(s.phaseIndex + pattern.phases.length - 1) % pattern.phases.length];
+  // After a movement stops (a hold), overshoot in the direction it was going.
+  // As a movement starts, a small kick the other way, like a jelly settling.
+  let w;
+  if (phase.kind === 'hold') w = (prev.kind === 'in' ? 1 : -1) * wobble(since);
+  else w = (phase.kind === 'in' ? -0.4 : 0.4) * wobble(since);
+  // How fast the breath is moving right now, -1..1.
+  const speed = phase.kind === 'hold' ? 0 : (phase.kind === 'in' ? 1 : -1) * Math.sin(Math.PI * s.progress);
+  return { w, speed };
+}
+
+function draw(level, cycleProgress, sq = null) {
   root.style.setProperty('--level', level.toFixed(4));
+  if (sq) {
+    root.style.setProperty('--squish-size', sq.size.toFixed(4));
+    root.style.setProperty('--sx', sq.sx.toFixed(4));
+    root.style.setProperty('--sy', sq.sy.toFixed(4));
+    root.style.setProperty('--blob', sq.radius || '50%');
+  }
   if (look === 'b') {
     const along = cycleProgress * pathLength;
     const p = track.getPointAtLength(along);
@@ -277,8 +348,10 @@ function frame(now) {
   if (demo || mode === 'running') {
     const t = demo ? now / 1000 : (now - t0) / 1000;
     const s = stateAt(pattern, t);
-    draw(s.level, s.cycleProgress);
+    draw(s.level, s.cycleProgress, squishAt(s, t));
     setText(labelEl, LABELS[s.kind]);
+    // The demo loops forever, so its clock loops through one session.
+    setText(timerEl, clock(total - (demo ? t % total : t)));
     if (!demo) {
       setAudio(s.level, now);
       setText(hintEl, t < 8 ? 'lift the phone, or press and hold, to stop' : '');
@@ -286,7 +359,8 @@ function frame(now) {
     }
   } else {
     // At rest the shape idles on a slow, shallow breath of its own.
-    draw(0.2 + 0.08 * Math.sin(now / 1500), 0);
+    draw(0.2 + 0.08 * Math.sin(now / 1500), 0, squishAt(null, now / 1000));
+    setText(timerEl, '');
     if (mode === 'idle') {
       setText(labelEl, `${pattern.name} · ${Math.round(total / 60)} min`);
       setText(hintEl, 'tap to begin');
