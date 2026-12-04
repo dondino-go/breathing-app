@@ -50,7 +50,7 @@ pushed from other sessions.
 - Report findings first; fix only what is picked. Don't push review fixes to
   a live branch without asking.
 
-last reviewed: <none yet>
+last reviewed: 2026-12-04, through "Make hush the breath sound" (on claude/where-are-we-nb23zu)
 
 ## Testing
 

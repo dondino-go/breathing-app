@@ -1,5 +1,5 @@
 import { BUILD } from './build.js';
-import { SOUNDS, DEFAULT_SOUND, startSound } from './sound.js';
+import { SOUND, startSound } from './sound.js';
 import { SQUARE, VIBES, cycleSeconds, sessionSeconds, cues, stateAt, clock } from './breath.js';
 
 
@@ -7,8 +7,6 @@ const params = new URLSearchParams(location.search);
 const look = ['a', 'b', 'c'].includes(params.get('look')) ? params.get('look') : 'a';
 // ?demo runs the animation on a loop with no input, for the side-by-side page.
 const demo = params.has('demo');
-// Candidates still being picked between: sounds.html.
-const SOUND = SOUNDS[Object.hasOwn(SOUNDS, params.get('sound')) ? params.get('sound') : DEFAULT_SOUND];
 document.body.classList.add('look-' + look);
 if (demo) document.body.classList.add('demo');
 
@@ -124,7 +122,7 @@ function goFullscreen() {
   } catch { /* refused: carry on */ }
 }
 
-// ── Sound: swells with the breath (recipes in sound.js) ──────────────────
+// ── Sound: swells with the breath (the recipe is in sound.js) ──────────────────
 let soundOn = localStorage.getItem('sound') === 'on';
 let audio = null;
 let lastAudioAt = 0;
