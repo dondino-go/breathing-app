@@ -7,7 +7,6 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { createRequire } from 'node:module';
-import { PALETTES } from './palettes.js';
 
 let chromium = null;
 try {
@@ -80,13 +79,14 @@ function contrast(a, b) {
 
 // The hint is the faintest text that must still be read (it has opacity), so
 // it is checked as blended; 4.5 is WCAG AA for body text.
-test('every colour palette keeps the text readable', { skip: !chromium && 'playwright not installed' }, async () => {
+test('the text stays readable against the background', { skip: !chromium && 'playwright not installed' }, async () => {
   const server = await serve();
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 412, height: 780 } });
-    for (const name of PALETTES) {
-      await page.goto(`http://127.0.0.1:${server.address().port}/index.html?palette=${name}`);
+    {
+      const name = 'default colours';
+      await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
       // The hint fades in; measure where it settles, not mid-fade.
       await page.addStyleTag({ content: '* { transition: none !important; }' });
       await page.waitForFunction(() => document.getElementById('hint').textContent !== '');

@@ -1,26 +1,18 @@
 // The breath's sound: what plays and how it follows the breath. Shared by
 // the app and sounds.html, so a recipe lives in one place.
 //
-// The first chord (now) was silent on the Pixel: its loudest note was 220 Hz
-// at under 7% of full scale, and a phone speaker barely makes anything below
-// ~400 Hz. The other recipes are candidates to hear side by side and pick
-// from; the losers then get deleted.
+// The first chord was silent on the Pixel: its loudest note was 220 Hz at
+// under 7% of full scale, and a phone speaker barely makes anything below
+// ~400 Hz. The recipes left are candidates to hear side by side; the losers
+// then get deleted.
 //
 // level 0..1 (lungs empty..full) moves the volume between gain[0] and
 // gain[1] and the filter between filter.from and filter.to.
 export const SOUNDS = {
-  now: {
-    note: 'as before',
-    partials: [[220, 0.5], [330, 0.3], [440.8, 0.2]],
-    filter: { type: 'lowpass', from: 400, to: 1300 },
-    gain: [0.015, 0.135],
-  },
-  higher: {
-    note: 'same chord, an octave up, louder',
-    partials: [[440, 0.5], [660, 0.3], [881.6, 0.2]],
-    filter: { type: 'lowpass', from: 900, to: 3000 },
-    gain: [0.06, 0.35],
-  },
+  // Picked from four (now, higher, bowl, air): bowl and air both liked, air
+  // "could be a bit more low-key and lower". The air variants below are for
+  // hearing that side by side. "Lower" has a floor on a phone: its speaker
+  // makes almost nothing under ~400 Hz, so darker air also gets quieter.
   bowl: {
     note: 'bright, like a singing bowl',
     // Two slightly detuned pairs beat slowly, which reads as shimmer.
@@ -29,14 +21,35 @@ export const SOUNDS = {
     gain: [0.05, 0.3],
   },
   air: {
-    note: 'soft rushing air, no notes',
+    note: 'as you heard it',
     noise: 1,
     filter: { type: 'bandpass', from: 500, to: 1600, q: 0.7 },
     gain: [0.04, 0.45],
   },
+  hush: {
+    note: 'air, quieter and a little lower',
+    noise: 1,
+    filter: { type: 'bandpass', from: 350, to: 1000, q: 0.7 },
+    gain: [0.02, 0.22],
+  },
+  deep: {
+    note: 'air, darker, like a distant wind',
+    noise: 1,
+    filter: { type: 'lowpass', from: 250, to: 800 },
+    gain: [0.03, 0.3],
+  },
+  faint: {
+    note: 'air, darker and barely there',
+    noise: 1,
+    filter: { type: 'lowpass', from: 300, to: 900 },
+    gain: [0.01, 0.12],
+  },
 };
 
-export const DEFAULT_SOUND = 'now';
+// 'now' (the inaudible first chord) is gone, so the app falls back to bowl
+// until one is picked.
+export const DEFAULT_SOUND = 'bowl';
+
 
 // Loudest the recipe can get at full breath, before the filter (which only
 // removes energy). Kept under 1 so nothing clips.

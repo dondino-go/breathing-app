@@ -1,6 +1,5 @@
 import { BUILD } from './build.js';
 import { SOUNDS, DEFAULT_SOUND, startSound } from './sound.js';
-import { PALETTES } from './palettes.js';
 import { SQUARE, VIBES, cycleSeconds, sessionSeconds, cues, stateAt, clock } from './breath.js';
 
 
@@ -8,13 +7,8 @@ const params = new URLSearchParams(location.search);
 const look = ['a', 'b', 'c'].includes(params.get('look')) ? params.get('look') : 'a';
 // ?demo runs the animation on a loop with no input, for the side-by-side page.
 const demo = params.has('demo');
-// Candidates still being picked between: sounds.html and colours.html.
+// Candidates still being picked between: sounds.html.
 const SOUND = SOUNDS[Object.hasOwn(SOUNDS, params.get('sound')) ? params.get('sound') : DEFAULT_SOUND];
-const palette = PALETTES.includes(params.get('palette')) ? params.get('palette') : PALETTES[0];
-document.body.classList.add('palette-' + palette);
-// The browser's own bars (shown until fullscreen) take the background colour.
-document.querySelector('meta[name="theme-color"]').content =
-  getComputedStyle(document.body).getPropertyValue('--bg').trim();
 document.body.classList.add('look-' + look);
 if (demo) document.body.classList.add('demo');
 
