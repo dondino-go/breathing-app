@@ -1,14 +1,20 @@
-# <App name>
+# Breathe (breathing-app)
 
-<One paragraph: what it is, who it is for, the stack, and how it is built
-and served. Keep it to what a new session needs before touching anything.>
+A web app that guides square breathing (4 in, 4 hold, 4 out, 4 hold, 5
+minutes) by vibration, for an Android phone resting on the chest: a session
+starts when the phone lies still and stops when it is lifted (or on a
+press and hold). A soft "hush" sound swells with the breath, if switched on.
+Plain HTML, CSS and ES modules, no build step and no dependencies; tests
+use node's test runner plus Playwright for the browser tests. Pure session
+logic is in `breath.js`, the sound in `sound.js`, everything on screen in
+`app.js` and `index.html`; `sw.js` keeps loads fresh after a deploy.
 
 ## Branches: read this before committing
 
 | Branch | What it is |
 |---|---|
-| `main` | <Live or not? If something deploys from it, say what and where, and that every push reaches users.> |
-| `<work branch>` | <Where work is built; merged into `main` after a preview and, where it applies, a review.> |
+| `main` | **Live.** GitHub Pages deploys it to https://dondino-go.github.io/breathing-app/ within a couple of minutes of every push. |
+| `claude/where-are-we-nb23zu` | Where work was built so far; merged into `main` (fast-forward) after a preview and "ship it". A new session may use its own `claude/...` branch the same way. |
 
 Retired, **don't commit to these**: <none yet>.
 
@@ -32,12 +38,16 @@ pushed from other sessions.
 - Exceptions: changes explicitly asked to go straight to the branch, and docs
   or test-only changes that don't affect the app.
 - Say which build the preview should show, so it can be confirmed on screen.
-- Preview link: <add once it exists, and publish to it in place from then on>.
+- Preview link: the work branch's commit served by githack,
+  `https://raw.githack.com/dondino-go/breathing-app/<full commit sha>/index.html`.
+  Use the full sha, not the branch name (branch names contain a slash).
+  It is a separate copy, so a preview can't show caching bugs: those only
+  show on the live site.
 
 ## Backlog lives in GitHub issues
 
 - Bugs, feedback, unfixed review findings and ideas are issues in
-  `<owner/repo>`, not just chat. When something is reported, offer to file it.
+  `dondino-go/breathing-app`, not just chat. When something is reported, offer to file it.
 - Reference the issue in the commit that works on it ("Fixes #12").
 - **Close an issue with evidence**: a comment naming the commit and how it
   was verified, not just a state change.
@@ -114,8 +124,18 @@ git config core.hooksPath .githooks    # once per clone: writes the build stamp 
 
 ## Where things stand
 
-- <What is done, what is next, what is waiting on whom. Keep it current:
-  stale lines here mislead every later session.>
+- As of 2026-12-05, `main` is `5fe007e`, build stamp 2026-12-05 07:24 UTC.
+  Picked on the phone so far: look A ("milk") with the blob animation, the
+  "longer" vibrations, the "hush" sound, charcoal colours (moss and other
+  greens were tried; "ok for now"), bigger text, a timer, fullscreen kept
+  on after a session.
+- Waiting on the tester: confirming on the Pixel that the live site now
+  plays hush (a stale cached app.js played the old chord until `sw.js`).
+- Open issues #1–#11. Likely next: #7 (hush's noise loop may pulse with
+  the breath) and #8 (no build check when Android resumes the app).
+- Looks B and C still exist behind `?look=` but haven't been chosen;
+  `looks.html` shows them side by side. `vibes.html` plays each vibration
+  cue for tuning.
 
 ## Things learnt the hard way
 
