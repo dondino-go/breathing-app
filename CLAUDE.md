@@ -60,7 +60,7 @@ pushed from other sessions.
 - Report findings first; fix only what is picked. Don't push review fixes to
   a live branch without asking.
 
-last reviewed: 2026-12-04, through "Make hush the breath sound" (on claude/where-are-we-nb23zu)
+last reviewed: 2026-12-05, through "Bring back bowl as a second sound" (on claude/where-are-we-nb23zu)
 
 ## Testing
 
@@ -124,17 +124,17 @@ git config core.hooksPath .githooks    # once per clone: writes the build stamp 
 
 ## Where things stand
 
-- As of 2026-12-05, `main` is `5fe007e`, build stamp 2026-12-05 07:24 UTC.
-  Picked on the phone so far: look A ("milk") with the blob animation, the
-  "longer" vibrations, the "hush" sound, charcoal colours (moss and other
+- As of 2026-12-05, `main` matches the work branch (its build stamp is in
+  `build.js`). Picked on the phone so far: look A ("milk") with the blob
+  animation, the "longer" vibrations, two sounds ("hush" and "bowl", both
+  "really liked"; the sound button steps off → hush → bowl), charcoal colours (moss and other
   greens were tried; "ok for now"), bigger text, a timer, fullscreen kept
   on after a session.
-- On the work branch, not yet shipped: "bowl" back as a second sound, both
-  "really liked"; the sound button steps off → hush → bowl.
-- Waiting on the tester: confirming on the Pixel that the live site now
-  plays hush (a stale cached app.js played the old chord until `sw.js`).
-- Open issues #1–#11. Likely next: #7 (hush's noise loop may pulse with
-  the breath) and #8 (no build check when Android resumes the app).
+- Confirmed on the Pixel: the live site plays hush since `sw.js`.
+- Open issues #1–#15. Likely next: #12 (the sound button steps on click,
+  which Android skips after a long press), #7 (hush's noise loop may pulse
+  with the breath) and #8 (no build check when Android resumes the app).
+- New ideas and things to do later go in as GitHub issues too.
 - Looks B and C still exist behind `?look=` but haven't been chosen;
   `looks.html` shows them side by side. `vibes.html` plays each vibration
   cue for tuning.
