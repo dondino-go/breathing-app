@@ -3,7 +3,7 @@
 A web app that guides square breathing (4 in, 4 hold, 4 out, 4 hold, 5
 minutes) by vibration, for an Android phone resting on the chest: a session
 starts when the phone lies still and stops when it is lifted (or on a
-press and hold). A soft "hush" sound swells with the breath, if switched on.
+press and hold). A soft sound swells with the breath, if switched on (see `sound.js`).
 Plain HTML, CSS and ES modules, no build step and no dependencies; tests
 use node's test runner plus Playwright for the browser tests. Pure session
 logic is in `breath.js`, the sound in `sound.js`, everything on screen in
@@ -129,6 +129,8 @@ git config core.hooksPath .githooks    # once per clone: writes the build stamp 
   "longer" vibrations, the "hush" sound, charcoal colours (moss and other
   greens were tried; "ok for now"), bigger text, a timer, fullscreen kept
   on after a session.
+- On the work branch, not yet shipped: "bowl" back as a second sound, both
+  "really liked"; the sound button steps off → hush → bowl.
 - Waiting on the tester: confirming on the Pixel that the live site now
   plays hush (a stale cached app.js played the old chord until `sw.js`).
 - Open issues #1–#11. Likely next: #7 (hush's noise loop may pulse with

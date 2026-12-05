@@ -1,5 +1,5 @@
 import { BUILD } from './build.js';
-import { SOUND, startSound } from './sound.js';
+import { SOUNDS, startSound } from './sound.js';
 import { SQUARE, VIBES, cycleSeconds, sessionSeconds, cues, stateAt, clock } from './breath.js';
 
 
@@ -130,18 +130,25 @@ function goFullscreen() {
 }
 
 // ── Sound: swells with the breath (the recipe is in sound.js) ──────────────────
-let soundOn = localStorage.getItem('sound') === 'on';
+// The button steps off → each sound in SOUNDS → off. Stored by name; 'on'
+// is what the single-sound version stored, and meant hush.
+const SOUND_STEPS = ['off', ...Object.keys(SOUNDS)];
+let sound = (() => {
+  const saved = localStorage.getItem('sound');
+  if (saved === 'on') return 'hush';
+  return SOUND_STEPS.includes(saved) ? saved : 'off';
+})();
 let audio = null;
 let lastAudioAt = 0;
 
 function showSound() {
-  soundBtn.textContent = 'sound · ' + (soundOn ? 'on' : 'off');
+  soundBtn.textContent = 'sound · ' + sound;
 }
 
 function startAudio() {
-  if (!soundOn || audio) return;
+  if (sound === 'off' || audio) return;
   const ctx = new AudioContext();
-  audio = { ctx, sound: startSound(ctx, SOUND) };
+  audio = { ctx, sound: startSound(ctx, SOUNDS[sound]) };
 }
 
 function setAudio(level, now) {
@@ -262,8 +269,8 @@ for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
 
 soundBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
 soundBtn.addEventListener('click', () => {
-  soundOn = !soundOn;
-  localStorage.setItem('sound', soundOn ? 'on' : 'off');
+  sound = SOUND_STEPS[(SOUND_STEPS.indexOf(sound) + 1) % SOUND_STEPS.length];
+  localStorage.setItem('sound', sound);
   showSound();
 });
 showSound();

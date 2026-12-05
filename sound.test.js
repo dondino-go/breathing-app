@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SOUND, peak } from './sound.js';
+import { SOUNDS, peak } from './sound.js';
 
-test('the sound stays below clipping, and swells with the breath', () => {
-  // Weak as a clipping guard: peak() ignores the bandpass's resonance, so a
-  // value near 1 could still clip. At ~0.2 there is plenty of room.
-  assert.ok(peak(SOUND) > 0 && peak(SOUND) < 1, `peaks at ${peak(SOUND)}`);
-  assert.ok(SOUND.gain[0] < SOUND.gain[1], 'should be louder with full lungs');
+test('every sound stays below clipping, and swells with the breath', () => {
+  for (const [name, r] of Object.entries(SOUNDS)) {
+    // Weak as a clipping guard: filtered sound can overshoot its input's
+    // peak, so a value near 1 could still clip. At ~0.3 there is room.
+    assert.ok(peak(r) > 0 && peak(r) < 1, `${name} peaks at ${peak(r)}`);
+    assert.ok(r.gain[0] < r.gain[1], `${name} should be louder with full lungs`);
+    assert.ok(r.partials?.length || r.noise, `${name} has nothing to play`);
+  }
+  // 'off' is the button's own step, so no sound may take that name.
+  assert.ok(!('off' in SOUNDS));
 });
