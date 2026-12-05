@@ -36,6 +36,13 @@ const timerEl = $('timer');
 const soundBtn = $('sound');
 $('build').textContent = 'build ' + BUILD;
 
+// Fresh files on every load (see sw.js). Not awaited: nothing waits on it.
+// Even reading navigator.serviceWorker can throw (sandboxed frames, blocked
+// storage), and a throw here would stop the rest of the app from running.
+try {
+  navigator.serviceWorker?.register('sw.js').catch(() => {});
+} catch { /* no worker: files may be up to 10 minutes stale */ }
+
 let mode = 'idle'; // idle → arming → running → done → idle
 let t0 = 0;
 let cueIdx = 0;

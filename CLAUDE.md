@@ -126,3 +126,10 @@ git config core.hooksPath .githooks    # once per clone: writes the build stamp 
   Not `click`: Android sends none after a long press or a sliding finger.
   Playwright grants these regardless, so tests and desktop can't catch it;
   only the phone can.
+- After a deploy the Pixel heard the old sound under a new page: GitHub
+  Pages lets browsers reuse files for 10 minutes, and `?v=` on the address
+  only refreshes the page, not the modules it imports. `sw.js` now makes
+  every load revalidate; `update.test.js` guards it. Read the build stamp
+  before trusting any test on the phone.
+- Chrome's "Desktop site" setting ignores the viewport and makes all text
+  tiny. If a tester says the text is tiny, ask about it first.

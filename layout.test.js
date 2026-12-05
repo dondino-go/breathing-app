@@ -3,31 +3,13 @@
 // runs the logic tests anywhere. A skip here means layout was NOT checked.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
 import { createRequire } from 'node:module';
+import { serve } from './serve-for-tests.js';
 
 let chromium = null;
 try {
   ({ chromium } = createRequire(import.meta.url)('playwright'));
 } catch { /* not installed: skip below */ }
-
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
-function serve() {
-  const root = new URL('.', import.meta.url).pathname;
-  const server = http.createServer(async (req, res) => {
-    try {
-      const path = new URL(req.url, 'http://x').pathname;
-      const body = await readFile(join(root, path === '/' ? 'index.html' : path));
-      res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
-      res.end(body);
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
-}
 
 // Visible page sizes with the browser bars showing (the worst case, before
 // fullscreen): small and large Android, an older small iPhone, and landscape.
