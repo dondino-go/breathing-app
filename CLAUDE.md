@@ -120,6 +120,7 @@ last reviewed: 2026-12-05, through "Bring back bowl as a second sound" (on claud
 npm test                               # all suites (layout needs Playwright, else it skips)
 npm run serve                          # run locally on :8000, no caching
 git config core.hooksPath .githooks    # once per clone: writes the build stamp on commit
+node icons/make-icons.js               # after editing icons/icon.svg: re-renders the app icons
 ```
 
 ## Where things stand

@@ -275,6 +275,79 @@ soundBtn.addEventListener('click', () => {
 });
 showSound();
 
+// ── Installing (#19) ─────────────────────────────────────────────────────
+// Android Chrome offers installing through beforeinstallprompt, and its
+// prompt() needs a user gesture: on a touch screen that is the finger lifting
+// (see Input above), so this acts on a touch pointerup and a mouse
+// pointerdown, with click only for a keyboard or screen reader.
+// An iPhone has no prompt at all, so there the button explains the Share menu.
+const installBtn = $('install');
+const installHelp = $('install-help');
+const footer = document.querySelector('footer');
+const installed = () =>
+  matchMedia('(display-mode: standalone)').matches ||
+  matchMedia('(display-mode: fullscreen)').matches ||
+  navigator.standalone === true;
+const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPad as "Mac"
+let installEvent = null;
+let helpTimer = null;
+let helpShownAt = 0;
+
+function onTap(el, fn) {
+  let pressed = false;
+  el.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    pressed = true;
+    if (e.pointerType === 'mouse') fn();
+  });
+  el.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse' && pressed) fn();
+  });
+  el.addEventListener('click', () => {
+    if (!pressed) fn();
+    pressed = false;
+  });
+}
+
+function hideHelp() {
+  clearTimeout(helpTimer);
+  footer.classList.remove('helping');
+  installHelp.hidden = true;
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // our button instead of Chrome's mini-bar
+  installEvent = e;
+  installBtn.hidden = false;
+});
+window.addEventListener('appinstalled', () => {
+  installEvent = null;
+  installBtn.hidden = true;
+  hideHelp();
+});
+if (iPhone && !installed()) installBtn.hidden = false;
+
+onTap(installBtn, () => {
+  if (installEvent) {
+    const e = installEvent;
+    installEvent = null; // a prompt can only be shown once
+    e.prompt();
+    e.userChoice?.then((c) => { if (c.outcome === 'accepted') installBtn.hidden = true; }, () => {});
+    // Declined: Chrome sends beforeinstallprompt again later, which brings the button back.
+    installBtn.hidden = true;
+  } else if (iPhone) {
+    installHelp.textContent = 'In Safari, tap Share, then "Add to Home Screen"';
+    installHelp.hidden = false;
+    helpShownAt = performance.now();
+    footer.classList.add('helping');
+    helpTimer = setTimeout(hideHelp, 10000);
+  }
+});
+// The help appears where the button was, so the click that ends the tap
+// which opened it lands on the help: without this pause it closed at once.
+onTap(installHelp, () => { if (performance.now() - helpShownAt > 500) hideHelp(); });
+
 // A hidden page cannot vibrate, so a session cannot survive it.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode !== 'idle') reset();

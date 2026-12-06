@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Look A at rest: the milk disc inside its faint full-breath ring.
+       Full-bleed background and everything inside the middle 80% circle, so
+       Android can crop it to any mask shape (the manifest's "maskable"). -->
+  <rect width="512" height="512" fill="#2e2d2f"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#efe9dd" stroke-opacity=".22" stroke-width="5"/>
+  <circle cx="256" cy="256" r="108" fill="#efe9dd" opacity=".92"/>
+</svg>

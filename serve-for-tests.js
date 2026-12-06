@@ -5,7 +5,10 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
+const TYPES = {
+  '.html': 'text/html', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.svg': 'image/svg+xml',
+};
 
 export function serve({ cacheSeconds = 0, overrides = {} } = {}) {
   const root = new URL('.', import.meta.url).pathname;
