@@ -236,6 +236,7 @@ function stopEarly() {
 // way round (only the press counts), so it still acts on pointerdown.
 // The press-and-hold to stop is timed from the touch.
 let press = null; // { mode, done }: the latest press, and the mode it began in
+let stageQuietUntil = 0; // after the welcome closes: see closeWelcome()
 
 function act(p) {
   if (p.done) return;
@@ -259,7 +260,7 @@ $('stage').addEventListener('pointerup', (e) => {
 // A click with no press before it (a screen reader's double-tap) acts too;
 // the click that follows an ordinary press is ignored, the press already acted.
 $('stage').addEventListener('click', () => {
-  if (demo) return;
+  if (demo || performance.now() < stageQuietUntil) return;
   if (press) { press = null; return; }
   act({ mode, done: false });
 });
@@ -281,8 +282,17 @@ showSound();
 // (see Input above), so this acts on a touch pointerup and a mouse
 // pointerdown, with click only for a keyboard or screen reader.
 // An iPhone has no prompt at all, so there the button explains the Share menu.
+//
+// Installing is offered twice: once on a welcome screen ("install app" or
+// "open in browser", picked from mock-ups), then by a small button by the
+// sound button. The welcome only shows where installing can work, and
+// "open in browser" is remembered so it never asks again. It can't be the
+// only way in: installing failed from the Pixel's work profile, Firefox can't
+// install, and the browser is where previews and tests run.
 const installBtn = $('install');
 const installHelp = $('install-help');
+const welcome = $('welcome');
+const welcomeNote = $('welcome-note');
 const footer = document.querySelector('footer');
 const installed = () =>
   matchMedia('(display-mode: standalone)').matches ||
@@ -290,9 +300,16 @@ const installed = () =>
   navigator.standalone === true;
 const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPad as "Mac"
+const IPHONE_HELP = 'In Safari, tap Share, then "Add to Home Screen"';
 let installEvent = null;
 let helpTimer = null;
 let helpShownAt = 0;
+
+// Storage can be blocked (#14): then the welcome simply shows each visit.
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* not kept */ } },
+};
 
 function onTap(el, fn) {
   let pressed = false;
@@ -316,19 +333,25 @@ function hideHelp() {
   installHelp.hidden = true;
 }
 
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault(); // our button instead of Chrome's mini-bar
-  installEvent = e;
-  installBtn.hidden = false;
-});
-window.addEventListener('appinstalled', () => {
-  installEvent = null;
-  installBtn.hidden = true;
-  hideHelp();
-});
-if (iPhone && !installed()) installBtn.hidden = false;
+function showWelcome() {
+  if (demo || installed() || mode !== 'idle' || store.get('opened-in') === 'browser') return;
+  if (!installEvent && !iPhone) return; // nothing to install with
+  welcome.hidden = false;
+  document.body.classList.add('welcoming');
+}
 
-onTap(installBtn, () => {
+function closeWelcome() {
+  if (welcome.hidden) return;
+  welcome.hidden = true;
+  document.body.classList.remove('welcoming');
+  // The click that ends this tap is aimed again at whatever is under the
+  // finger once the welcome has gone, which is the stage: without this it
+  // started a session.
+  stageQuietUntil = performance.now() + 500;
+}
+
+// Returns false when there is nothing to install with (no prompt, not an iPhone).
+function install(showIphoneHelp) {
   if (installEvent) {
     const e = installEvent;
     installEvent = null; // a prompt can only be shown once
@@ -336,17 +359,48 @@ onTap(installBtn, () => {
     e.userChoice?.then((c) => { if (c.outcome === 'accepted') installBtn.hidden = true; }, () => {});
     // Declined: Chrome sends beforeinstallprompt again later, which brings the button back.
     installBtn.hidden = true;
-  } else if (iPhone) {
-    installHelp.textContent = 'In Safari, tap Share, then "Add to Home Screen"';
-    installHelp.hidden = false;
-    helpShownAt = performance.now();
-    footer.classList.add('helping');
-    helpTimer = setTimeout(hideHelp, 10000);
+    return true;
   }
+  if (iPhone) { showIphoneHelp(); return true; }
+  return false;
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // our buttons instead of Chrome's mini-bar
+  installEvent = e;
+  installBtn.hidden = false;
+  showWelcome();
 });
+window.addEventListener('appinstalled', () => {
+  installEvent = null;
+  installBtn.hidden = true;
+  hideHelp();
+  closeWelcome();
+});
+if (iPhone && !installed()) installBtn.hidden = false;
+showWelcome();
+
+onTap(installBtn, () => install(() => {
+  installHelp.textContent = IPHONE_HELP;
+  installHelp.hidden = false;
+  helpShownAt = performance.now();
+  footer.classList.add('helping');
+  helpTimer = setTimeout(hideHelp, 10000);
+}));
 // The help appears where the button was, so the click that ends the tap
 // which opened it lands on the help: without this pause it closed at once.
 onTap(installHelp, () => { if (performance.now() - helpShownAt > 500) hideHelp(); });
+
+// On an iPhone the welcome stays up and its note becomes the instructions;
+// on Android Chrome's own dialog takes over, and the app is behind it.
+onTap($('welcome-install'), () => {
+  if (!install(() => { welcomeNote.textContent = IPHONE_HELP; })) closeWelcome();
+  else if (!iPhone) closeWelcome();
+});
+onTap($('welcome-browser'), () => {
+  store.set('opened-in', 'browser');
+  closeWelcome();
+});
 
 // A hidden page cannot vibrate, so a session cannot survive it.
 document.addEventListener('visibilitychange', () => {

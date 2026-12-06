@@ -88,6 +88,25 @@
      footer keeps its height and never pushes into "tap to begin". */
   footer.helping .buttons { display: none; }
   #install-help { font-size: 0.95rem; opacity: 0.85; text-align: center; max-width: 22rem; }
+  /* The welcome: offered once, before the app, where installing can work. */
+  #welcome {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1.6rem;
+    padding: env(safe-area-inset-top) 1.5rem calc(env(safe-area-inset-bottom) + 3rem);
+  }
+  #welcome[hidden] { display: none; }
+  #welcome .visual { --size: min(42vw, 26vh); }
+  #welcome h1 { font-size: 1.75rem; font-weight: inherit; }
+  #welcome-note { font-size: 1.05rem; opacity: 0.7; text-align: center; max-width: 18rem; min-height: 2.6em; }
+  .choices { display: flex; flex-direction: column; gap: 0.8rem; margin-top: 0.6rem; }
+  .choices button {
+    font: inherit; font-size: 1.15rem; color: var(--milk);
+    background: none; border: 1px solid rgb(var(--milk-rgb) / 0.3);
+    border-radius: 999px; padding: 0.85rem 2rem; width: 15rem;
+  }
+  .choices button.main { background: var(--milk); color: var(--bg); border-color: var(--milk); }
+  body.welcoming #stage, body.welcoming footer .buttons, body.welcoming #install-help { display: none; }
   #build { font-size: 0.85rem; opacity: 0.7; } /* readable: testers report by it */
   body.demo footer { display: none; }
 
@@ -137,6 +156,15 @@
     <p id="timer"></p>
     <p id="hint"></p>
   </main>
+  <section id="welcome" hidden>
+    <div class="visual"><div class="guide"></div><div class="orb"></div></div>
+    <h1>Breathe</h1>
+    <p id="welcome-note">Works best installed: it opens full screen, like an app.</p>
+    <div class="choices">
+      <button id="welcome-install" class="main" type="button">install app</button>
+      <button id="welcome-browser" type="button">open in browser</button>
+    </div>
+  </section>
   <footer>
     <div class="buttons">
       <button id="sound" type="button"></button>

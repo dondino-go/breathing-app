@@ -44,6 +44,7 @@ test('every manifest icon exists at the size it claims, including 192 and 512', 
   assert.ok(manifest.icons.some((i) => i.purpose === 'maskable'), 'no maskable icon: Android pads it in a white circle');
 });
 
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const browserOpts = { skip: !chromium && 'playwright not installed' };
 
 test('Chrome reads the manifest and its icons from the served page', browserOpts, async () => {
@@ -70,11 +71,12 @@ test('Chrome reads the manifest and its icons from the served page', browserOpts
 // Playwright can't make Chrome decide the page is installable, so this fires
 // a stand-in beforeinstallprompt. It checks our handling of the event, NOT
 // that a real phone offers it: that needs the live site on the Pixel.
-test('when Chrome offers installing, a tap on the button prompts once and hides it', browserOpts, async () => {
+test('when Chrome offers installing, a tap on the small button prompts once and hides it', browserOpts, async () => {
   const server = await serve();
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ hasTouch: true, viewport: { width: 412, height: 780 } });
+    await page.addInitScript(() => localStorage.setItem('opened-in', 'browser')); // past the welcome
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
     await page.waitForFunction(() => document.getElementById('hint').textContent !== '');
     assert.equal(await page.isVisible('#install'), false, 'button showed before Chrome offered installing');
@@ -107,8 +109,9 @@ test('on an iPhone the button explains Add to Home Screen, in place of the butto
   try {
     const page = await browser.newPage({
       hasTouch: true, viewport: { width: 375, height: 553 },
-      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      userAgent: IPHONE,
     });
+    await page.addInitScript(() => localStorage.setItem('opened-in', 'browser')); // past the welcome
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
     await page.waitForFunction(() => document.getElementById('hint').textContent !== '');
     const footerTop = () => page.$eval('footer', (el) => el.getBoundingClientRect().top);
@@ -127,3 +130,103 @@ test('on an iPhone the button explains Add to Home Screen, in place of the butto
     server.close();
   }
 });
+
+// ── The welcome: "install app" or "open in browser" ─────────────────────────
+
+// A stand-in for Chrome's offer (see above: what it proves and what not).
+const offerInstall = (page) => page.evaluate(() => {
+  const e = new Event('beforeinstallprompt', { cancelable: true });
+  window.prompts = 0;
+  e.prompt = () => { window.prompts++; return Promise.resolve(); };
+  e.userChoice = Promise.resolve({ outcome: 'dismissed' });
+  window.dispatchEvent(e);
+});
+const idle = (page) => page.evaluate(() => document.body.classList.contains('idle'));
+
+async function withPage(opts, fn) {
+  const server = await serve();
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ hasTouch: true, viewport: { width: 360, height: 640 }, ...opts });
+    const page = await context.newPage();
+    const url = `http://127.0.0.1:${server.address().port}/index.html`;
+    await fn(page, url);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+test('no welcome where nothing can be installed (desktop, Firefox, previews)', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById('hint').textContent !== '');
+    assert.equal(await page.isVisible('#welcome'), false);
+    assert.equal(await page.isVisible('#stage'), true);
+  }));
+
+test('Android: "open in browser" goes to the app without starting a session, and is remembered', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    await page.goto(url);
+    await offerInstall(page);
+    assert.equal(await page.isVisible('#welcome'), true);
+    assert.equal(await page.isVisible('#stage'), false);
+    assert.equal(await page.isVisible('#build'), true, 'testers need the build stamp on every screen');
+    await page.tap('#welcome-browser');
+    assert.equal(await page.isVisible('#welcome'), false);
+    assert.equal(await page.isVisible('#stage'), true);
+    await page.waitForTimeout(700); // past the stage's quiet moment, so a stray click would have acted
+    assert.equal(await idle(page), true, 'the tap on "open in browser" also started a session');
+    await page.reload();
+    await offerInstall(page);
+    assert.equal(await page.isVisible('#welcome'), false, 'asked again after "open in browser"');
+    assert.equal(await page.isVisible('#install'), true, 'the small button is the way back to installing');
+  }));
+
+test('Android: "install app" opens Chrome\'s prompt once, with the app behind it', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    await page.goto(url);
+    await offerInstall(page);
+    await page.tap('#welcome-install');
+    assert.equal(await page.evaluate(() => window.prompts), 1);
+    assert.equal(await page.isVisible('#welcome'), false);
+    await page.waitForTimeout(700);
+    assert.equal(await idle(page), true, 'the tap on "install app" also started a session');
+  }));
+
+test('Android: the welcome never interrupts a session already under way', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById('hint').textContent !== '');
+    await page.tap('#stage');
+    assert.equal(await idle(page), false);
+    await offerInstall(page);
+    assert.equal(await page.isVisible('#welcome'), false);
+  }));
+
+test('iPhone: the welcome shows at once, and "install app" explains the Share menu in place', browserOpts, () =>
+  withPage({ userAgent: IPHONE, viewport: { width: 375, height: 553 } }, async (page, url) => {
+    await page.goto(url);
+    assert.equal(await page.isVisible('#welcome'), true);
+    await page.tap('#welcome-install');
+    assert.match(await page.textContent('#welcome-note'), /Add to Home Screen/);
+    assert.equal(await page.isVisible('#welcome'), true, 'the instructions closed with the welcome');
+    await page.tap('#welcome-browser');
+    assert.equal(await page.isVisible('#stage'), true);
+  }));
+
+test('the installed app opens straight into the app', browserOpts, () =>
+  withPage({ userAgent: IPHONE }, async (page, url) => {
+    // Playwright can't open a page as an installed app; this fakes the
+    // display-mode check the app asks, so it tests our reading of it only.
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (q) => (q === '(display-mode: standalone)' ? { matches: true } : real(q));
+    });
+    await page.goto(url);
+    // An iPhone, which otherwise shows the welcome and button at once. (An
+    // installed app on Android gets no beforeinstallprompt, so no offer here.)
+    await page.waitForFunction(() => document.getElementById('hint').textContent !== '');
+    assert.equal(await page.isVisible('#welcome'), false);
+    assert.equal(await page.isVisible('#install'), false);
+  }));
