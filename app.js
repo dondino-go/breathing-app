@@ -1,4 +1,5 @@
 import { BUILD } from './build.js';
+import { onTap, quiet, isQuiet } from './taps.js';
 import { SOUNDS, startSound } from './sound.js';
 import { SQUARE, VIBES, cycleSeconds, sessionSeconds, cues, stateAt, clock } from './breath.js';
 
@@ -51,6 +52,13 @@ let armTimer = null;
 let armAt = 0;
 let startedBySensor = false;
 let holdTimer = null;
+
+// Storage can be blocked (#14): reading it then throws, which stopped the
+// whole app loading. Without it, settings and choices just aren't kept.
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* not kept */ } },
+};
 
 function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
@@ -134,7 +142,7 @@ function goFullscreen() {
 // is what the single-sound version stored, and meant hush.
 const SOUND_STEPS = ['off', ...Object.keys(SOUNDS)];
 let sound = (() => {
-  const saved = localStorage.getItem('sound');
+  const saved = store.get('sound');
   if (saved === 'on') return 'hush';
   return SOUND_STEPS.includes(saved) ? saved : 'off';
 })();
@@ -167,6 +175,7 @@ function stopAudio() {
 
 // ── Session flow ─────────────────────────────────────────────────────────
 function arm() {
+  appUsed = true;
   goFullscreen();
   setMode('arming');
   armAt = performance.now();
@@ -236,7 +245,6 @@ function stopEarly() {
 // way round (only the press counts), so it still acts on pointerdown.
 // The press-and-hold to stop is timed from the touch.
 let press = null; // { mode, done }: the latest press, and the mode it began in
-let stageQuietUntil = 0; // after the welcome closes: see closeWelcome()
 
 function act(p) {
   if (p.done) return;
@@ -260,8 +268,9 @@ $('stage').addEventListener('pointerup', (e) => {
 // A click with no press before it (a screen reader's double-tap) acts too;
 // the click that follows an ordinary press is ignored, the press already acted.
 $('stage').addEventListener('click', () => {
-  if (demo || performance.now() < stageQuietUntil) return;
+  if (demo) return;
   if (press) { press = null; return; }
+  if (isQuiet()) return; // a tap on a button that closed over the stage (taps.js)
   act({ mode, done: false });
 });
 for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
@@ -270,17 +279,16 @@ for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
 
 soundBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
 soundBtn.addEventListener('click', () => {
+  if (isQuiet()) return; // the install button beside it just vanished (taps.js)
   sound = SOUND_STEPS[(SOUND_STEPS.indexOf(sound) + 1) % SOUND_STEPS.length];
-  localStorage.setItem('sound', sound);
+  store.set('sound', sound);
   showSound();
 });
 showSound();
 
 // ── Installing (#19) ─────────────────────────────────────────────────────
 // Android Chrome offers installing through beforeinstallprompt, and its
-// prompt() needs a user gesture: on a touch screen that is the finger lifting
-// (see Input above), so this acts on a touch pointerup and a mouse
-// pointerdown, with click only for a keyboard or screen reader.
+// prompt() needs a user gesture, so its buttons use onTap (taps.js).
 // An iPhone has no prompt at all, so there the button explains the Share menu.
 //
 // Installing is offered twice: once on a welcome screen ("install app" or
@@ -294,38 +302,22 @@ const installHelp = $('install-help');
 const welcome = $('welcome');
 const welcomeNote = $('welcome-note');
 const footer = document.querySelector('footer');
+// Not display-mode: fullscreen: a session makes the browser page fullscreen
+// (and it stays so after), which read as "installed". The manifest asks for
+// standalone, so that is what the installed app reports. (No test catches
+// that mistake today: after a session appUsed hides the welcome anyway.)
 const installed = () =>
-  matchMedia('(display-mode: standalone)').matches ||
-  matchMedia('(display-mode: fullscreen)').matches ||
-  navigator.standalone === true;
+  matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPad as "Mac"
-const IPHONE_HELP = 'In Safari, tap Share, then "Add to Home Screen"';
+// Every iPhone browser can add to the home screen from its Share menu
+// (Safari, and Chrome and Firefox since iOS 16.4); an app's own built-in
+// browser can't, hence the second half.
+const IPHONE_HELP = 'Tap Share, then "Add to Home Screen". Inside another app? Open this in Safari first.';
 let installEvent = null;
 let helpTimer = null;
-let helpShownAt = 0;
-
-// Storage can be blocked (#14): then the welcome simply shows each visit.
-const store = {
-  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
-  set(key, value) { try { localStorage.setItem(key, value); } catch { /* not kept */ } },
-};
-
-function onTap(el, fn) {
-  let pressed = false;
-  el.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    pressed = true;
-    if (e.pointerType === 'mouse') fn();
-  });
-  el.addEventListener('pointerup', (e) => {
-    if (e.pointerType !== 'mouse' && pressed) fn();
-  });
-  el.addEventListener('click', () => {
-    if (!pressed) fn();
-    pressed = false;
-  });
-}
+let welcomeOffered = false; // at most once per visit
+let appUsed = false;        // a session was started this visit
 
 function hideHelp() {
   clearTimeout(helpTimer);
@@ -333,9 +325,14 @@ function hideHelp() {
   installHelp.hidden = true;
 }
 
+// Only as the page opens: Chrome can offer installing again later (after a
+// declined dialog, or late after load), and the welcome must not then take
+// over a screen someone is about to tap.
 function showWelcome() {
+  if (welcomeOffered || appUsed) return;
   if (demo || installed() || mode !== 'idle' || store.get('opened-in') === 'browser') return;
   if (!installEvent && !iPhone) return; // nothing to install with
+  welcomeOffered = true;
   welcome.hidden = false;
   document.body.classList.add('welcoming');
 }
@@ -344,21 +341,28 @@ function closeWelcome() {
   if (welcome.hidden) return;
   welcome.hidden = true;
   document.body.classList.remove('welcoming');
-  // The click that ends this tap is aimed again at whatever is under the
-  // finger once the welcome has gone, which is the stage: without this it
-  // started a session.
-  stageQuietUntil = performance.now() + 500;
+  // The rest of this tap lands on the stage now under the finger: without
+  // the pause it started a session.
+  quiet();
 }
 
 // Returns false when there is nothing to install with (no prompt, not an iPhone).
-function install(showIphoneHelp) {
+// onDeclined runs if Chrome's dialog is cancelled.
+function install(showIphoneHelp, onDeclined = () => {}) {
   if (installEvent) {
     const e = installEvent;
     installEvent = null; // a prompt can only be shown once
-    e.prompt();
-    e.userChoice?.then((c) => { if (c.outcome === 'accepted') installBtn.hidden = true; }, () => {});
     // Declined: Chrome sends beforeinstallprompt again later, which brings the button back.
     installBtn.hidden = true;
+    quiet(); // the sound button slides under the finger (taps.js)
+    // Chrome can refuse (no gesture, or a dialog already open): then nothing
+    // was shown, so put the button back rather than lose installing.
+    let shown;
+    try { shown = Promise.resolve(e.prompt()); } catch (err) { shown = Promise.reject(err); }
+    shown.then(
+      () => e.userChoice?.then((c) => { if (c.outcome !== 'accepted') onDeclined(); }, () => {}),
+      () => { installEvent = e; installBtn.hidden = false; },
+    );
     return true;
   }
   if (iPhone) { showIphoneHelp(); return true; }
@@ -383,18 +387,19 @@ showWelcome();
 onTap(installBtn, () => install(() => {
   installHelp.textContent = IPHONE_HELP;
   installHelp.hidden = false;
-  helpShownAt = performance.now();
+  quiet(); // the help appears under the finger (taps.js)
   footer.classList.add('helping');
   helpTimer = setTimeout(hideHelp, 10000);
 }));
-// The help appears where the button was, so the click that ends the tap
-// which opened it lands on the help: without this pause it closed at once.
-onTap(installHelp, () => { if (performance.now() - helpShownAt > 500) hideHelp(); });
+onTap(installHelp, hideHelp);
 
 // On an iPhone the welcome stays up and its note becomes the instructions;
 // on Android Chrome's own dialog takes over, and the app is behind it.
+// A cancelled dialog counts as "open in browser", or the welcome would ask
+// again on every visit.
 onTap($('welcome-install'), () => {
-  if (!install(() => { welcomeNote.textContent = IPHONE_HELP; })) closeWelcome();
+  const declined = () => store.set('opened-in', 'browser');
+  if (!install(() => { welcomeNote.textContent = IPHONE_HELP; }, declined)) closeWelcome();
   else if (!iPhone) closeWelcome();
 });
 onTap($('welcome-browser'), () => {

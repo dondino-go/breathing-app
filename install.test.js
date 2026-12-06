@@ -6,6 +6,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile, access } from 'node:fs/promises';
 import { serve } from './serve-for-tests.js';
+import { QUIET_MS } from './taps.js';
+
+// Long enough that a stray click would no longer be ignored by the pause.
+const PAST_QUIET = QUIET_MS + 200;
 
 let chromium = null;
 try {
@@ -121,7 +125,7 @@ test('on an iPhone the button explains Add to Home Screen, in place of the butto
     assert.equal(await page.isVisible('#sound'), false);
     // Taller help would push the footer into "tap to begin".
     assert.ok(await footerTop() >= before, `footer grew upwards: ${before} → ${await footerTop()}`);
-    await page.waitForTimeout(600); // the help ignores taps just after it opens
+    await page.waitForTimeout(PAST_QUIET); // the help ignores taps just after it opens
     await page.tap('#install-help');
     assert.equal(await page.isVisible('#sound'), true);
     assert.equal(await page.evaluate(() => document.body.classList.contains('idle')), true, 'the taps started a session');
@@ -134,13 +138,17 @@ test('on an iPhone the button explains Add to Home Screen, in place of the butto
 // ── The welcome: "install app" or "open in browser" ─────────────────────────
 
 // A stand-in for Chrome's offer (see above: what it proves and what not).
-const offerInstall = (page) => page.evaluate(() => {
+// refuse: prompt() rejects, as Chrome does without a gesture.
+const offerInstall = (page, { refuse = false } = {}) => page.evaluate((refuse) => {
   const e = new Event('beforeinstallprompt', { cancelable: true });
   window.prompts = 0;
-  e.prompt = () => { window.prompts++; return Promise.resolve(); };
+  e.prompt = () => {
+    window.prompts++;
+    return refuse ? Promise.reject(new DOMException('no gesture', 'NotAllowedError')) : Promise.resolve();
+  };
   e.userChoice = Promise.resolve({ outcome: 'dismissed' });
   window.dispatchEvent(e);
-});
+}, refuse);
 const idle = (page) => page.evaluate(() => document.body.classList.contains('idle'));
 
 async function withPage(opts, fn) {
@@ -157,7 +165,9 @@ async function withPage(opts, fn) {
   }
 }
 
-test('no welcome where nothing can be installed (desktop, Firefox, previews)', browserOpts, () =>
+// Only shows that no offer means no welcome. Desktop Chrome and Edge DO make
+// the offer (so do previews on Android Chrome), and show the welcome there.
+test('no welcome without an install offer (Firefox, Chrome before it offers)', browserOpts, () =>
   withPage({}, async (page, url) => {
     await page.goto(url);
     await page.waitForFunction(() => document.getElementById('hint').textContent !== '');
@@ -175,7 +185,7 @@ test('Android: "open in browser" goes to the app without starting a session, and
     await page.tap('#welcome-browser');
     assert.equal(await page.isVisible('#welcome'), false);
     assert.equal(await page.isVisible('#stage'), true);
-    await page.waitForTimeout(700); // past the stage's quiet moment, so a stray click would have acted
+    await page.waitForTimeout(PAST_QUIET); // so a stray click would have acted
     assert.equal(await idle(page), true, 'the tap on "open in browser" also started a session');
     await page.reload();
     await offerInstall(page);
@@ -190,7 +200,7 @@ test('Android: "install app" opens Chrome\'s prompt once, with the app behind it
     await page.tap('#welcome-install');
     assert.equal(await page.evaluate(() => window.prompts), 1);
     assert.equal(await page.isVisible('#welcome'), false);
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(PAST_QUIET);
     assert.equal(await idle(page), true, 'the tap on "install app" also started a session');
   }));
 
@@ -229,4 +239,81 @@ test('the installed app opens straight into the app', browserOpts, () =>
     await page.waitForFunction(() => document.getElementById('hint').textContent !== '');
     assert.equal(await page.isVisible('#welcome'), false);
     assert.equal(await page.isVisible('#install'), false);
+  }));
+
+test('Android: a cancelled install dialog is remembered, and a later offer brings no welcome', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    await page.goto(url);
+    await offerInstall(page); // its stand-in dialog is "dismissed"
+    await page.tap('#welcome-install');
+    await page.waitForTimeout(PAST_QUIET);
+    await offerInstall(page); // Chrome offers again in the same visit
+    assert.equal(await page.isVisible('#welcome'), false, 'the welcome took over the screen again');
+    await page.reload();
+    await offerInstall(page);
+    assert.equal(await page.isVisible('#welcome'), false, 'asked again on the next visit');
+  }));
+
+test('Android: if Chrome refuses to show its dialog, the install button comes back', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => localStorage.setItem('opened-in', 'browser'));
+    await page.goto(url);
+    await offerInstall(page, { refuse: true });
+    await page.tap('#install');
+    await page.waitForFunction(() => !document.getElementById('install').hidden);
+    assert.deepEqual(errors, []);
+  }));
+
+// The tap's own click lands where the install button was, which is now the
+// sound button: it stepped the sound. Tapped at the edge nearest the sound
+// button, which is where that showed (the middle missed it).
+test('Android: tapping install at its edge does not also step the sound', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    await page.addInitScript(() => localStorage.setItem('opened-in', 'browser'));
+    await page.goto(url);
+    await offerInstall(page);
+    const before = await page.textContent('#sound');
+    const box = await page.$eval('#install', (el) => el.getBoundingClientRect().toJSON());
+    await page.touchscreen.tap(box.left + 4, box.top + box.height / 2);
+    assert.equal(await page.evaluate(() => window.prompts), 1);
+    await page.waitForTimeout(PAST_QUIET);
+    assert.equal(await page.textContent('#sound'), before);
+  }));
+
+test('blocked storage: the app still loads', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+    });
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById('hint').textContent === 'tap to begin', null, { timeout: 3000 });
+  }));
+
+// Without storage the cancelled dialog can't be remembered, so this checks
+// the once-per-visit rule by itself.
+test('a second offer in the same visit brings no welcome, even when nothing can be remembered', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+    });
+    await page.goto(url);
+    await offerInstall(page);
+    assert.equal(await page.isVisible('#welcome'), true);
+    await page.tap('#welcome-install');
+    await page.waitForTimeout(PAST_QUIET);
+    await offerInstall(page);
+    assert.equal(await page.isVisible('#welcome'), false, 'the welcome took over the screen again');
+  }));
+
+test('a late offer brings no welcome once a session has been started this visit', browserOpts, () =>
+  withPage({}, async (page, url) => {
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById('hint').textContent !== '');
+    await page.tap('#stage'); // arms
+    await page.tap('#stage'); // cancels: idle again
+    assert.equal(await idle(page), true);
+    await offerInstall(page);
+    assert.equal(await page.isVisible('#welcome'), false);
   }));

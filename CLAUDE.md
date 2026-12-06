@@ -60,7 +60,7 @@ pushed from other sessions.
 - Report findings first; fix only what is picked. Don't push review fixes to
   a live branch without asking.
 
-last reviewed: 2026-12-05, through "Bring back bowl as a second sound" (on claude/where-are-we-nb23zu)
+last reviewed: 2026-12-06, through "Offer install app or open in browser on a welcome screen" (on claude/app-improvement-ideas-vpejpv); findings 1-6 fixed in the next commit, the rest are #22
 
 ## Testing
 
